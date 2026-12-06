@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather Now – by Pardeep Kaur</title>
+<meta name="description" content="Live weather and 7-day forecast for any city. Built with HTML, CSS and JavaScript using a free weather API.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:Segoe UI,Arial,sans-serif;min-height:100vh;padding:16px;display:flex;justify-content:center;color:#fff;background:var(--bg,linear-gradient(160deg,#1e88e5,#64b5f6));background-attachment:fixed;transition:background .5s}
+.app{max-width:440px;width:100%}
+h1{font-size:1.3rem;text-align:center;margin-bottom:12px;text-shadow:0 1px 4px rgba(0,0,0,.25)}
+.search{position:relative;display:flex;gap:8px}
+.search input{flex:1;border:0;border-radius:14px;padding:14px 16px;font-size:1rem;outline:none;color:#263238}
+.search button{border:0;border-radius:14px;padding:0 16px;font-size:1.1rem;cursor:pointer;background:#fff;color:#1565c0;font-weight:700}
+.list{position:absolute;top:54px;left:0;right:56px;z-index:5;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.list button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:12px 16px;font-size:.95rem;color:#263238;cursor:pointer;border-bottom:1px solid #eee}
+.list button:hover{background:#e3f2fd}
+.row2{display:flex;justify-content:space-between;align-items:center;margin:10px 2px}
+.link{background:none;border:0;color:#fff;font-size:.9rem;font-weight:600;cursor:pointer;text-decoration:underline}
+.unit{display:flex;background:rgba(255,255,255,.25);border-radius:999px;overflow:hidden}
+.unit button{border:0;background:none;color:#fff;font-weight:700;padding:6px 14px;cursor:pointer}
+.unit button.on{background:#fff;color:#1565c0}
+.main{background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border-radius:24px;padding:22px;text-align:center;margin-bottom:14px}
+.city{font-size:1.4rem;font-weight:700}
+.sub{opacity:.85;font-size:.9rem;margin-top:2px}
+.icon{font-size:5rem;margin:6px 0}
+.temp{font-size:4rem;font-weight:300;line-height:1}
+.desc{font-size:1.1rem;margin-top:6px}
+.stats{display:flex;justify-content:space-around;margin-top:18px;font-size:.9rem}
+.stats b{display:block;font-size:1.1rem}
+.days{background:rgba(255,255,255,.18);border-radius:24px;padding:8px 18px}
+.day{display:flex;align-items:center;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.2)}
+.day:last-child{border:0}
+.day .n{flex:1;font-weight:600}
+.day .i{font-size:1.5rem;width:44px;text-align:center}
+.day .t{width:90px;text-align:right}
+.day .t span{opacity:.7}
+.msg{text-align:center;padding:30px 10px;font-size:1.05rem}
+.foot{text-align:center;margin-top:16px;font-size:.82rem;opacity:.9}
+.foot a{color:#fff;font-weight:700}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🌦️ Weather Now</h1>
+  <form class="search" id="form">
+    <input id="q" placeholder="Search a city, e.g. Amritsar" autocomplete="off" aria-label="City name">
+    <button type="submit" aria-label="Search">🔍</button>
+    <div class="list hide" id="list"></div>
+  </form>
+  <div class="row2">
+    <button class="link" id="loc">📍 Use my location</button>
+    <div class="unit"><button id="uc" class="on">°C</button><button id="uf">°F</button></div>
+  </div>
+  <div id="out"><div class="msg">Loading weather…</div></div>
+  <div class="foot">Built by <b>Pardeep Kaur</b> · BCA Student · <a href="https://pardeep-kaur-dev.github.io/Portfolio/">My Portfolio</a><br>Weather data: Open-Meteo.com</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let unit="C",place=null,data=null;
+
+/* weather code -> icon, text, background */
+const W=c=>{
+  if(c===0)return["☀️","Clear sky"];
+  if(c<=2)return["🌤️","Partly cloudy"];
+  if(c===3)return["☁️","Cloudy"];
+  if(c<=48)return["🌫️","Foggy"];
+  if(c<=57)return["🌦️","Drizzle"];
+  if(c<=67)return["🌧️","Rain"];
+  if(c<=77)return["❄️","Snow"];
+  if(c<=82)return["🌦️","Rain showers"];
+  if(c<=86)return["🌨️","Snow showers"];
+  return["⛈️","Thunderstorm"];
+};
+const BG=(c,day)=>{
+  if(!day)return"linear-gradient(160deg,#0d1b3d,#283a6b)";
+  if(c===0||c<=2)return"linear-gradient(160deg,#1e88e5,#64b5f6)";
+  if(c<=48)return"linear-gradient(160deg,#78909c,#b0bec5)";
+  if(c<=82)return"linear-gradient(160deg,#37474f,#607d8b)";
+  if(c<=86)return"linear-gradient(160deg,#90a4ae,#cfd8dc)";
+  return"linear-gradient(160deg,#311b52,#5e35b1)";
+};
+const T=v=>Math.round(unit==="C"?v:v*9/5+32)+"°";
+const msg=t=>{$("out").innerHTML='<div class="msg">'+t+'</div>'};
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+async function getJSON(url){
+  const r=await fetch(url);
+  if(!r.ok)throw new Error("Network error");
+  return r.json();
+}
+async function search(name){
+  msg("Searching…");
+  try{
+    const j=await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name="+encodeURIComponent(name));
+    if(!j.results||!j.results.length){msg("No city found for “"+esc(name)+"”. Check the spelling and try again.");return}
+    if(j.results.length===1){pick(j.results[0]);return}
+    const l=$("list");l.innerHTML="";l.classList.remove("hide");
+    j.results.forEach(p=>{
+      const b=document.createElement("button");b.type="button";
+      b.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");
+      b.onclick=()=>{l.classList.add("hide");pick(p)};
+      l.appendChild(b);
+    });
+    msg("Choose a place from the list.");
+  }catch(e){msg("Could not search. Please check your internet and try again.")}
+}
+function pick(p){
+  place={name:p.name,sub:[p.admin1,p.country].filter(Boolean).join(", "),lat:p.latitude,lon:p.longitude};
+  load();
+}
+async function load(){
+  msg("Loading weather…");
+  try{
+    data=await getJSON("https://api.open-meteo.com/v1/forecast?latitude="+place.lat+"&longitude="+place.lon+
+      "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"+
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7");
+    render();
+  }catch(e){msg("Could not load the weather. Please check your internet and try again.")}
+}
+function render(){
+  if(!data)return;
+  const c=data.current,[ic,tx]=W(c.weather_code);
+  document.body.style.setProperty("--bg",BG(c.weather_code,c.is_day===1));
+  const d=data.daily;
+  let days="";
+  d.time.forEach((t,i)=>{
+    const name=i===0?"Today":new Date(t+"T12:00:00").toLocaleDateString("en-US",{weekday:"long"});
+    days+='<div class="day"><span class="n">'+name+'</span><span class="i">'+W(d.weather_code[i])[0]+'</span><span class="t">'+T(d.temperature_2m_max[i])+' <span>'+T(d.temperature_2m_min[i])+'</span></span></div>';
+  });
+  $("out").innerHTML=
+   '<div class="main"><div class="city">'+esc(place.name)+'</div><div class="sub">'+esc(place.sub)+'</div>'+
+   '<div class="icon">'+ic+'</div><div class="temp">'+T(c.temperature_2m)+'</div><div class="desc">'+tx+'</div>'+
+   '<div class="stats"><div>Feels like<b>'+T(c.apparent_temperature)+'</b></div><div>Humidity<b>'+c.relative_humidity_2m+'%</b></div><div>Wind<b>'+Math.round(c.wind_speed_10m)+' km/h</b></div></div></div>'+
+   '<div class="days">'+days+'</div>';
+}
+$("form").onsubmit=e=>{e.preventDefault();const v=$("q").value.trim();if(v)search(v)};
+$("uc").onclick=()=>{unit="C";$("uc").classList.add("on");$("uf").classList.remove("on");render()};
+$("uf").onclick=()=>{unit="F";$("uf").classList.add("on");$("uc").classList.remove("on");render()};
+$("loc").onclick=()=>{
+  if(!navigator.geolocation){msg("Your browser cannot find your location. Please search a city.");return}
+  msg("Finding your location…");
+  navigator.geolocation.getCurrentPosition(
+    p=>{place={name:"Your location",sub:"",lat:p.coords.latitude,lon:p.coords.longitude};load()},
+    ()=>msg("Location permission was denied. Please search for a city instead."));
+};
+document.addEventListener("click",e=>{if(!e.target.closest(".search"))$("list").classList.add("hide")});
+pick({name:"Amritsar",admin1:"Punjab",country:"India",latitude:31.6340,longitude:74.8723});
+</script>
+</body>
+</html>
